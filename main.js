@@ -12,7 +12,7 @@ const camera = new THREE.PerspectiveCamera(
     0.1,
     1000
 );
-camera.position.set(0, 1.6, 1.5); // 室内の目の高さ160cm
+camera.position.set(0, 1.6, 5); // 室内の目の高さ160cm、少し後ろに配置
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -24,7 +24,7 @@ document.getElementById('canvas-container').appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
-controls.target.set(0, 1.6, 1.5 - 1); // カメラの少し前をターゲットに
+controls.target.set(0, 1.6, 3 - 1); // カメラの少し前をターゲットに（カメラ位置に合わせて調整）
 controls.minDistance = 0.1; // カメラがターゲットに極めて近い
 controls.maxDistance = 0.1; // これにより一人称視点のようにカメラ位置中心で回転
 controls.enablePan = true; // 右クリックでカメラ位置移動を有効化
@@ -223,27 +223,34 @@ textureLoader.load('textures/ceiling_roughness.jpg', (texture) => {
 // スケール参考用の家具配置
 const loader = new GLTFLoader();
 
-// ベッド（シングルサイズ: 2m×0.9m）
-// 壁の位置: 左X=-3.5, 奥Z=-3.5（部屋拡張）
-loader.load('models/bed.glb', (gltf) => {
-    const bed = gltf.scene;
-    bed.position.set(-1.5, 0, -1.5); // 壁から2m離す
-    bed.scale.set(2, 2, 1.3); // 幅を縮小してシングルベッドサイズに
-    bed.traverse((child) => {
-        if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-        }
-    });
-    scene.add(bed);
-});
+// ベッド（写実的なモデル）
+loader.load(
+    'models/bed.glb',
+    (gltf) => {
+        const bed = gltf.scene;
+        bed.scale.set(1, 1, 1);
+        bed.position.set(-1.5, 0, -1);
+        bed.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
+        scene.add(bed);
+    },
+    undefined,
+    (error) => {
+        console.error('ベッドの読み込みエラー:', error);
+    }
+);
 
 // デスク（横120cm = 1.2m）
-// 壁の位置: 右X=+3.5（部屋拡張）
-loader.load('models/desk.glb', (gltf) => {
+// 正面の本棚の前に配置
+loader.load('models/office_desk___6mb.glb', (gltf) => {
     const desk = gltf.scene;
-    desk.position.set(1.5, 0, 0); // 中央寄りに配置
-    desk.scale.set(2.5, 2, 2); // 横幅を120cmに調整
+    desk.position.set(1.5, 0, -1.6); // 正面の本棚の前に移動
+    desk.rotation.y = Math.PI; // 180度回転して引き出しをカメラ側に向ける
+    desk.scale.set(0.4, 0.4, 0.4); // 横幅を120cmに調整
     desk.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -254,11 +261,11 @@ loader.load('models/desk.glb', (gltf) => {
 });
 
 // 椅子（デスクに合わせて配置）
-loader.load('models/chair.glb', (gltf) => {
+loader.load('models/office_chair_modern.glb', (gltf) => {
     const chair = gltf.scene;
-    chair.position.set(2.7, 0, 0.2); // デスク位置に合わせて調整
+    chair.position.set(1.4, 0, -1.6); // デスクと同じZ位置
     chair.rotation.y = Math.PI;
-    chair.scale.set(2, 2, 2);
+    chair.scale.set(1, 1, 1);
     chair.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -266,6 +273,17 @@ loader.load('models/chair.glb', (gltf) => {
         }
     });
     scene.add(chair);
+});
+
+// 90年代デスクトップPC（机の上に配置）
+loader.load('models/pc-9801ux.glb', (gltf) => {
+    const pc = gltf.scene;
+    pc.position.set(1.4, 0.8, -2.3);
+    pc.scale.set(0.006, 0.006, 0.006);
+
+    scene.add(pc);
+}, undefined, (error) => {
+    console.error('PCの読み込みエラー:', error);
 });
 
 // ドア（目標サイズ: 2m×0.8m）
@@ -287,7 +305,7 @@ loader.load('models/human.glb', (gltf) => {
     const human = gltf.scene;
     human.position.set(-2.2, 0, -2.5); // 奥の壁の本棚の近く（左奥）
     human.rotation.y = Math.PI / 4; // 斜め前を向く
-    human.scale.set(0.85, 0.85, 0.85); // CesiumManは約2m なので0.85倍で1.7mに
+    human.scale.set(1, 1, 1); 
     human.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
