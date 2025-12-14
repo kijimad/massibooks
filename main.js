@@ -12,7 +12,7 @@ const camera = new THREE.PerspectiveCamera(
     0.1,
     1000
 );
-camera.position.set(3, 2, 5);
+camera.position.set(0, 1.6, 1.5); // 室内の目の高さ160cm
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -20,10 +20,89 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-// OrbitControls
+// OrbitControls（一人称視点風）
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
+controls.target.set(0, 1.6, 1.5 - 1); // カメラの少し前をターゲットに
+controls.minDistance = 0.1; // カメラがターゲットに極めて近い
+controls.maxDistance = 0.1; // これにより一人称視点のようにカメラ位置中心で回転
+controls.enablePan = true; // 右クリックでカメラ位置移動を有効化
+controls.screenSpacePanning = true; // 画面空間でのパン移動
+controls.panSpeed = 16.0; // パン速度調整
+controls.update();
+
+// WASD移動用の状態管理
+const moveState = {
+    forward: false,
+    backward: false,
+    left: false,
+    right: false
+};
+
+const moveSpeed = 0.05; // 移動速度
+
+// キーボードイベント
+document.addEventListener('keydown', (event) => {
+    switch(event.key.toLowerCase()) {
+        case 'w':
+            moveState.forward = true;
+            break;
+        case 's':
+            moveState.backward = true;
+            break;
+        case 'a':
+            moveState.left = true;
+            break;
+        case 'd':
+            moveState.right = true;
+            break;
+    }
+});
+
+document.addEventListener('keyup', (event) => {
+    switch(event.key.toLowerCase()) {
+        case 'w':
+            moveState.forward = false;
+            break;
+        case 's':
+            moveState.backward = false;
+            break;
+        case 'a':
+            moveState.left = false;
+            break;
+        case 'd':
+            moveState.right = false;
+            break;
+    }
+});
+
+// WASD移動処理
+function updateMovement() {
+    const direction = new THREE.Vector3();
+    const right = new THREE.Vector3();
+
+    // カメラの前方向ベクトル（Y軸は無視して水平移動）
+    camera.getWorldDirection(direction);
+    direction.y = 0;
+    direction.normalize();
+
+    // 右方向ベクトル
+    right.crossVectors(camera.up, direction).normalize();
+
+    const movement = new THREE.Vector3();
+
+    if (moveState.forward) movement.add(direction);
+    if (moveState.backward) movement.sub(direction);
+    if (moveState.left) movement.add(right);
+    if (moveState.right) movement.sub(right);
+
+    if (movement.length() > 0) {
+        movement.normalize().multiplyScalar(moveSpeed);
+        camera.position.add(movement);
+        controls.target.add(movement);
+    }
+}
 
 // ライティング
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); // 0.5 → 0.8
@@ -38,10 +117,10 @@ directionalLight.shadow.camera.top = 10;
 directionalLight.shadow.camera.bottom = -10;
 scene.add(directionalLight);
 
-// 部屋のサイズ設定
-const ROOM_WIDTH = 6;
-const ROOM_DEPTH = 6;
-const ROOM_HEIGHT = 2.4;
+// 部屋のサイズ設定（本棚を3面に配置するため拡張）
+const ROOM_WIDTH = 7;
+const ROOM_DEPTH = 7;
+const ROOM_HEIGHT = 2.6; // 2.4 → 2.6（本棚との余裕を確保）
 
 // 床の作成
 const floorGeometry = new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_DEPTH);
@@ -94,14 +173,61 @@ rightWall.rotation.y = -Math.PI / 2;
 rightWall.receiveShadow = true;
 scene.add(rightWall);
 
+// テクスチャローダー（天井と本のテクスチャ用）
+const textureLoader = new THREE.TextureLoader();
+
+// 天井
+const ceilingMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    side: THREE.DoubleSide
+});
+
+const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_DEPTH),
+    ceilingMaterial
+);
+ceiling.rotation.x = Math.PI / 2; // 90度回転して水平に
+ceiling.position.y = ROOM_HEIGHT; // 天井の高さ
+ceiling.receiveShadow = true;
+scene.add(ceiling);
+
+// 天井テクスチャ読み込み
+textureLoader.load('textures/ceiling_color.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(3, 3); // 天井全体に3x3でタイリング
+    ceilingMaterial.map = texture;
+    ceilingMaterial.needsUpdate = true;
+    console.log('✓ ceiling_color.jpg を読み込みました');
+});
+
+textureLoader.load('textures/ceiling_normal.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(3, 3);
+    ceilingMaterial.normalMap = texture;
+    ceilingMaterial.normalScale.set(0.3, 0.3);
+    ceilingMaterial.needsUpdate = true;
+    console.log('✓ ceiling_normal.jpg を読み込みました');
+});
+
+textureLoader.load('textures/ceiling_roughness.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(3, 3);
+    ceilingMaterial.roughnessMap = texture;
+    ceilingMaterial.needsUpdate = true;
+    console.log('✓ ceiling_roughness.jpg を読み込みました');
+});
+
 // スケール参考用の家具配置
 const loader = new GLTFLoader();
 
 // ベッド（シングルサイズ: 2m×0.9m）
-// 壁の位置: 左X=-3, 奥Z=-3
+// 壁の位置: 左X=-3.5, 奥Z=-3.5（部屋拡張）
 loader.load('models/bed.glb', (gltf) => {
     const bed = gltf.scene;
-    bed.position.set(-1.2, 0, -1.2); // 壁から1.5m以上離す
+    bed.position.set(-1.5, 0, -1.5); // 壁から2m離す
     bed.scale.set(2, 2, 1.3); // 幅を縮小してシングルベッドサイズに
     bed.traverse((child) => {
         if (child.isMesh) {
@@ -113,10 +239,10 @@ loader.load('models/bed.glb', (gltf) => {
 });
 
 // デスク（横120cm = 1.2m）
-// 壁の位置: 右X=+3
+// 壁の位置: 右X=+3.5（部屋拡張）
 loader.load('models/desk.glb', (gltf) => {
     const desk = gltf.scene;
-    desk.position.set(1.0, 0, 0); // 壁から2m離す（安全マージン）
+    desk.position.set(1.5, 0, 0); // 中央寄りに配置
     desk.scale.set(2.5, 2, 2); // 横幅を120cmに調整
     desk.traverse((child) => {
         if (child.isMesh) {
@@ -130,8 +256,8 @@ loader.load('models/desk.glb', (gltf) => {
 // 椅子（デスクに合わせて配置）
 loader.load('models/chair.glb', (gltf) => {
     const chair = gltf.scene;
-    chair.position.set(2.2, 0, 0.2); 
-    chair.rotation.y = Math.PI; 
+    chair.position.set(2.7, 0, 0.2); // デスク位置に合わせて調整
+    chair.rotation.y = Math.PI;
     chair.scale.set(2, 2, 2);
     chair.traverse((child) => {
         if (child.isMesh) {
@@ -145,7 +271,7 @@ loader.load('models/chair.glb', (gltf) => {
 // ドア（目標サイズ: 2m×0.8m）
 loader.load('models/door.glb', (gltf) => {
     const door = gltf.scene;
-    door.position.set(1, 0, ROOM_DEPTH / 2 - 0.05);
+    door.position.set(1.5, 0, ROOM_DEPTH / 2 - 0.05); // 部屋拡張に合わせて調整
     door.scale.set(2, 2, 2); // Kenneyモデルは小さいので2倍に拡大
     door.traverse((child) => {
         if (child.isMesh) {
@@ -159,7 +285,8 @@ loader.load('models/door.glb', (gltf) => {
 // 人間のシルエット（目標サイズ: 身長1.7m）
 loader.load('models/human.glb', (gltf) => {
     const human = gltf.scene;
-    human.position.set(0, 0, 2);
+    human.position.set(-2.2, 0, -2.5); // 奥の壁の本棚の近く（左奥）
+    human.rotation.y = Math.PI / 4; // 斜め前を向く
     human.scale.set(0.85, 0.85, 0.85); // CesiumManは約2m なので0.85倍で1.7mに
     human.traverse((child) => {
         if (child.isMesh) {
@@ -205,8 +332,8 @@ function createBookshelf(width, height, depth, position) {
     rightSide.castShadow = true;
     bookshelfGroup.add(rightSide);
 
-    // 棚板（6段）
-    const shelfCount = 6;
+    // 棚板（8段）
+    const shelfCount = 8;
     for (let i = 0; i <= shelfCount; i++) {
         const shelf = new THREE.Mesh(
             new THREE.BoxGeometry(width, 0.03, depth),
@@ -221,17 +348,37 @@ function createBookshelf(width, height, depth, position) {
     return bookshelfGroup;
 }
 
-// 本棚を奥の壁に配置
-const bookshelf = createBookshelf(
-    5.8,  // 幅: 壁幅6mからマージン
-    2.3,  // 高さ: 壁高2.4mからマージン
+// 本棚を3面の壁に配置（隅で重複しないように調整）
+const backBookshelf = createBookshelf(
+    6.4,  // 幅: 隅に0.3mずつスペース
+    2.35, // 高さ: 天井ギリギリまで
     0.3,  // 奥行き
-    new THREE.Vector3(0, 1.15, -2.85) // 奥の壁の手前に配置
+    new THREE.Vector3(0, 1.175, -3.35) // 奥の壁の手前に配置
 );
-scene.add(bookshelf);
+scene.add(backBookshelf);
 
-// InstancedMeshで本を配置（1000冊）
-const BOOK_COUNT = 1000;
+// 左の壁に本棚
+const leftBookshelf = createBookshelf(
+    6.4,  // 幅（奥行き方向）: 隅に0.3mずつスペース
+    2.35, // 高さ
+    0.3,  // 奥行き
+    new THREE.Vector3(-3.35, 1.175, 0) // 左の壁の手前に配置
+);
+leftBookshelf.rotation.y = Math.PI / 2; // 90度回転
+scene.add(leftBookshelf);
+
+// 右の壁に本棚
+const rightBookshelf = createBookshelf(
+    6.4,  // 幅（奥行き方向）: 隅に0.3mずつスペース
+    2.35, // 高さ
+    0.3,  // 奥行き
+    new THREE.Vector3(3.35, 1.175, 0) // 右の壁の手前に配置
+);
+rightBookshelf.rotation.y = -Math.PI / 2; // -90度回転
+scene.add(rightBookshelf);
+
+// InstancedMeshで本を配置（5000冊）
+const BOOK_COUNT = 5000;
 
 // 本のジオメトリタイプ作成（より本らしい形状）
 function createBookGeometry(type) {
@@ -285,9 +432,6 @@ function createBookGeometry(type) {
         return new THREE.BoxGeometry(1, 1, 1);
     }
 }
-
-// テクスチャローダー
-const textureLoader = new THREE.TextureLoader();
 
 // 本のタイプ別マテリアル
 const hardcoverMaterial = new THREE.MeshStandardMaterial({
@@ -393,13 +537,32 @@ pocketBooks.castShadow = true;
 pocketBooks.receiveShadow = true;
 
 // 本棚の配置パラメータ
-const shelfWidth = 5.8;
-const shelfHeight = 2.3;
+const shelfWidth = 6.4;
+const shelfHeight = 2.35;
 const shelfDepth = 0.3;
-const shelfPosition = new THREE.Vector3(0, 1.15, -2.85);
 
-const shelfLevels = 6; // 6段
-const booksPerShelf = Math.floor(BOOK_COUNT / shelfLevels); // 各段に配置する本の数
+// 3面の本棚の位置情報
+const bookshelves = [
+    {
+        name: '奥の壁',
+        position: new THREE.Vector3(0, 1.175, -3.35),
+        rotation: 0
+    },
+    {
+        name: '左の壁',
+        position: new THREE.Vector3(-3.35, 1.175, 0),
+        rotation: Math.PI / 2
+    },
+    {
+        name: '右の壁',
+        position: new THREE.Vector3(3.35, 1.175, 0),
+        rotation: -Math.PI / 2
+    }
+];
+
+const shelfLevels = 8; // 6段 → 8段（高さを増やしたため）
+const booksPerWall = Math.floor(BOOK_COUNT / 3); // 各壁に約1666冊
+const booksPerShelf = Math.floor(booksPerWall / shelfLevels); // 各段に配置する本の数
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
@@ -422,18 +585,23 @@ let softcoverIndex = 0;
 let pocketIndex = 0;
 let totalBooks = 0;
 
-// 各段ごとに本を配置
-for (let shelf = 0; shelf < shelfLevels; shelf++) {
-    const booksThisShelf = shelf === shelfLevels - 1
-        ? BOOK_COUNT - totalBooks // 最後の段は残り全部
-        : booksPerShelf;
+// 3面の本棚に本を配置
+bookshelves.forEach((bookshelfInfo, wallIndex) => {
+    const isLastWall = wallIndex === bookshelves.length - 1;
+    const targetBooksForWall = isLastWall ? BOOK_COUNT - totalBooks : booksPerWall;
 
-    // 棚板の位置を計算
-    const shelfY = -shelfHeight / 2 + (shelf * shelfHeight / shelfLevels);
+    // 各段ごとに本を配置
+    for (let shelf = 0; shelf < shelfLevels; shelf++) {
+        const booksThisShelf = shelf === shelfLevels - 1
+            ? targetBooksForWall - (totalBooks - wallIndex * booksPerWall) // 最後の段は残り全部
+            : booksPerShelf;
 
-    let currentX = -shelfWidth / 2 + 0.05; // 左端から開始
+        // 棚板の位置を計算
+        const shelfY = -shelfHeight / 2 + (shelf * shelfHeight / shelfLevels);
 
-    for (let i = 0; i < booksThisShelf && totalBooks < BOOK_COUNT; i++) {
+        let currentX = -shelfWidth / 2 + 0.05; // 左端から開始
+
+        for (let i = 0; i < booksThisShelf && totalBooks < BOOK_COUNT; i++) {
         // 本のタイプをランダムに決定
         const rand = Math.random();
         let bookType, targetMesh, targetIndex;
@@ -486,15 +654,21 @@ for (let shelf = 0; shelf < shelfLevels; shelf++) {
         }
 
         // 本の位置（棚板の上に密集配置）
-        const x = currentX + bookThickness / 2;
-        const y = shelfY + 0.015 + bookHeight / 2; // 棚板の少し上
-        const z = -shelfDepth / 2 + bookDepth / 2 + 0.02; // 棚の奥側
+        const localX = currentX + bookThickness / 2;
+        const localY = shelfY + 0.015 + bookHeight / 2; // 棚板の少し上
+        const localZ = -shelfDepth / 2 + bookDepth / 2 + 0.02; // 棚の奥側
+
+        // 回転を考慮した位置計算
+        const rotationAngle = bookshelfInfo.rotation;
+        const rotatedX = localX * Math.cos(rotationAngle) - localZ * Math.sin(rotationAngle);
+        const rotatedZ = localX * Math.sin(rotationAngle) + localZ * Math.cos(rotationAngle);
 
         dummy.position.set(
-            shelfPosition.x + x,
-            shelfPosition.y + y,
-            shelfPosition.z + z
+            bookshelfInfo.position.x + rotatedX,
+            bookshelfInfo.position.y + localY,
+            bookshelfInfo.position.z + rotatedZ
         );
+        dummy.rotation.y = rotationAngle; // 本棚の向きに合わせて回転
         dummy.scale.set(bookThickness, bookHeight, bookDepth);
         dummy.updateMatrix();
         targetMesh.setMatrixAt(targetIndex, dummy.matrix);
@@ -509,8 +683,11 @@ for (let shelf = 0; shelf < shelfLevels; shelf++) {
 
         // 棚の幅を超えたら次の段へ
         if (currentX > shelfWidth / 2 - 0.05) break;
+        }
     }
-}
+
+    console.log(`✓ ${bookshelfInfo.name}に配置完了`);
+});
 
 // 各タイプの未使用インスタンスを非表示
 function hideUnusedInstances(mesh, usedCount) {
@@ -538,11 +715,12 @@ pocketBooks.instanceMatrix.needsUpdate = true;
 pocketBooks.instanceColor.needsUpdate = true;
 
 // 実際に配置された本の数を表示
-console.log(`📚 配置された本の数: ${totalBooks}冊 / ${BOOK_COUNT}冊`);
-console.log(`  - ハードカバー: ${hardcoverIndex}冊`);
-console.log(`  - 技術書: ${technicalIndex}冊`);
-console.log(`  - ソフトカバー: ${softcoverIndex}冊`);
-console.log(`  - 文庫本: ${pocketIndex}冊`);
+console.log(`\n📚 配置された本の数: ${totalBooks}冊 / ${BOOK_COUNT}冊`);
+console.log(`  - ハードカバー: ${hardcoverIndex}冊 (30%)`);
+console.log(`  - 技術書: ${technicalIndex}冊 (40%)`);
+console.log(`  - ソフトカバー: ${softcoverIndex}冊 (15%)`);
+console.log(`  - 文庫本: ${pocketIndex}冊 (15%)`);
+console.log(`\n🏗️  3面の本棚（奥・左・右）× 8段 = 24セクション`);
 
 scene.add(hardcoverBooks);
 scene.add(technicalBooks);
@@ -559,6 +737,7 @@ window.addEventListener('resize', () => {
 // アニメーションループ
 function animate() {
     requestAnimationFrame(animate);
+    updateMovement(); // WASD移動処理
     controls.update();
     renderer.render(scene, camera);
 }
