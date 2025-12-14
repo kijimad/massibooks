@@ -104,39 +104,98 @@ function updateMovement() {
     }
 }
 
-// ライティング
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); // 0.5 → 0.8
+// ライティング（間接照明風 - 各本棚へのスポットライト）
+// 環境光（全体的な明るさ）
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.1);
 scene.add(ambientLight);
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2); // 0.8 → 1.2
-directionalLight.position.set(5, 10, 5);
-directionalLight.castShadow = true;
-directionalLight.shadow.camera.left = -10;
-directionalLight.shadow.camera.right = 10;
-directionalLight.shadow.camera.top = 10;
-directionalLight.shadow.camera.bottom = -10;
-scene.add(directionalLight);
+// スポットライト用の視覚表現を作成する関数
+function createSpotlightVisual(position, targetPosition) {
+    const group = new THREE.Group();
+
+    // 照明本体（円筒）
+    const bodyGeometry = new THREE.CylinderGeometry(0.06, 0.1, 0.15, 16);
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+        color: 0x333333,
+        metalness: 0.8,
+        roughness: 0.2
+    });
+    const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+    group.add(body);
+
+    // 発光部分
+    const lightRingGeometry = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 16);
+    const lightRingMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xffaa66,
+        emissiveIntensity: 1.5
+    });
+    const lightRing = new THREE.Mesh(lightRingGeometry, lightRingMaterial);
+    lightRing.position.y = -0.075;
+    group.add(lightRing);
+
+    // 位置を設定
+    group.position.copy(position);
+
+    // ターゲット方向を向くように回転
+    const direction = new THREE.Vector3().subVectors(targetPosition, position).normalize();
+    const quaternion = new THREE.Quaternion();
+    quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), direction);
+    group.setRotationFromQuaternion(quaternion);
+
+    return group;
+}
+
+// 奥の本棚へのスポットライト
+const backLight = new THREE.SpotLight(0xffaa66, 4.5, 20, Math.PI / 5, 0.7, 1.5);
+backLight.position.set(0, 2.2, -1.5); // 奥側から
+backLight.target.position.set(0, 1.2, -3.5); // 奥の本棚へ照らす
+scene.add(backLight);
+scene.add(backLight.target);
+backLight.castShadow = true;
+backLight.shadow.mapSize.width = 2048;
+backLight.shadow.mapSize.height = 2048;
+scene.add(createSpotlightVisual(backLight.position, backLight.target.position));
+
+// 左の本棚へのスポットライト
+const leftLight = new THREE.SpotLight(0xffaa66, 4.5, 20, Math.PI / 5, 0.7, 1.5);
+leftLight.position.set(-1.5, 2.2, 0); // 左側から
+leftLight.target.position.set(-3.5, 1.2, 0); // 左の本棚へ照らす
+scene.add(leftLight);
+scene.add(leftLight.target);
+leftLight.castShadow = true;
+leftLight.shadow.mapSize.width = 2048;
+leftLight.shadow.mapSize.height = 2048;
+scene.add(createSpotlightVisual(leftLight.position, leftLight.target.position));
+
+// 右の本棚へのスポットライト
+const rightLight = new THREE.SpotLight(0xffaa66, 4.5, 20, Math.PI / 5, 0.7, 1.5);
+rightLight.position.set(1.5, 2.2, 0); // 右側から
+rightLight.target.position.set(3.5, 1.2, 0); // 右の本棚へ照らす
+scene.add(rightLight);
+scene.add(rightLight.target);
+rightLight.castShadow = true;
+rightLight.shadow.mapSize.width = 2048;
+rightLight.shadow.mapSize.height = 2048;
+scene.add(createSpotlightVisual(rightLight.position, rightLight.target.position));
 
 // 部屋のサイズ設定（本棚を3面に配置するため拡張）
 const ROOM_WIDTH = 7;
 const ROOM_DEPTH = 7;
 const ROOM_HEIGHT = 2.6; // 2.4 → 2.6（本棚との余裕を確保）
 
-// 床の作成
+// 床の作成（木目調フローリング）
 const floorGeometry = new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_DEPTH);
 const floorMaterial = new THREE.MeshStandardMaterial({
-    color: 0xcccccc,
-    side: THREE.DoubleSide
+    color: 0xffffff,
+    side: THREE.DoubleSide,
+    roughness: 0.8,
+    metalness: 0
 });
 const floor = new THREE.Mesh(floorGeometry, floorMaterial);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-
-// グリッドヘルパー（1m間隔）
-const gridHelper = new THREE.GridHelper(ROOM_WIDTH, ROOM_WIDTH, 0x888888, 0xaaaaaa);
-gridHelper.position.y = 0.01; // 床の少し上に配置
-scene.add(gridHelper);
 
 // 壁の作成（3面）
 const wallMaterial = new THREE.MeshStandardMaterial({
@@ -173,12 +232,24 @@ rightWall.rotation.y = -Math.PI / 2;
 rightWall.receiveShadow = true;
 scene.add(rightWall);
 
+// 手前の壁
+const frontWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_HEIGHT),
+    wallMaterial
+);
+frontWall.position.set(0, ROOM_HEIGHT / 2, ROOM_DEPTH / 2);
+frontWall.rotation.y = Math.PI; // 180度回転
+frontWall.receiveShadow = true;
+scene.add(frontWall);
+
 // テクスチャローダー（天井と本のテクスチャ用）
 const textureLoader = new THREE.TextureLoader();
 
-// 天井
+// 天井（反射を抑えて自然に）
 const ceilingMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xdddddd,
+    roughness: 1.0,
+    metalness: 0,
     side: THREE.DoubleSide
 });
 
@@ -188,7 +259,6 @@ const ceiling = new THREE.Mesh(
 );
 ceiling.rotation.x = Math.PI / 2; // 90度回転して水平に
 ceiling.position.y = ROOM_HEIGHT; // 天井の高さ
-ceiling.receiveShadow = true;
 scene.add(ceiling);
 
 // 天井テクスチャ読み込み
@@ -206,7 +276,7 @@ textureLoader.load('textures/ceiling_normal.jpg', (texture) => {
     texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(3, 3);
     ceilingMaterial.normalMap = texture;
-    ceilingMaterial.normalScale.set(0.3, 0.3);
+    ceilingMaterial.normalScale.set(0.2, 0.2);
     ceilingMaterial.needsUpdate = true;
     console.log('✓ ceiling_normal.jpg を読み込みました');
 });
@@ -220,8 +290,72 @@ textureLoader.load('textures/ceiling_roughness.jpg', (texture) => {
     console.log('✓ ceiling_roughness.jpg を読み込みました');
 });
 
+// フローリングテクスチャ読み込み
+textureLoader.load('textures/Wood026_1K-JPG_Color.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(4, 4); // フローリング全体に4x4でタイリング
+    floorMaterial.map = texture;
+    floorMaterial.needsUpdate = true;
+    console.log('✓ Wood026_1K-JPG_Color.jpg を読み込みました');
+});
+
+textureLoader.load('textures/Wood026_1K-JPG_NormalGL.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(4, 4);
+    floorMaterial.normalMap = texture;
+    floorMaterial.normalScale.set(0.5, 0.5);
+    floorMaterial.needsUpdate = true;
+    console.log('✓ Wood026_1K-JPG_NormalGL.jpg を読み込みました');
+});
+
+textureLoader.load('textures/Wood026_1K-JPG_Roughness.jpg', (texture) => {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(4, 4);
+    floorMaterial.roughnessMap = texture;
+    floorMaterial.needsUpdate = true;
+    console.log('✓ Wood026_1K-JPG_Roughness.jpg を読み込みました');
+});
+
 // スケール参考用の家具配置
 const loader = new GLTFLoader();
+
+// 天井ライト（シンプルな円盤型）
+const ceilingLightGroup = new THREE.Group();
+
+// ベース部分
+const baseGeometry = new THREE.CylinderGeometry(0.4, 0.4, 0.08, 32);
+const baseMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.3,
+    metalness: 0.1
+});
+const base = new THREE.Mesh(baseGeometry, baseMaterial);
+base.castShadow = true;
+ceilingLightGroup.add(base);
+
+// 発光部分
+const lightDiscGeometry = new THREE.CircleGeometry(0.35, 32);
+const lightDiscMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xffaa66,
+    emissiveIntensity: 2.0
+});
+const lightDisc = new THREE.Mesh(lightDiscGeometry, lightDiscMaterial);
+lightDisc.rotation.x = -Math.PI / 2;
+lightDisc.position.y = -0.04;
+ceilingLightGroup.add(lightDisc);
+
+ceilingLightGroup.position.set(0, 2.56, 0);
+scene.add(ceilingLightGroup);
+
+// シーリングライトからの実際の光源
+const ceilingPointLight = new THREE.PointLight(0xffaa66, 8.0, 15);
+ceilingPointLight.position.set(0, 1.4, 0);
+ceilingPointLight.castShadow = true;
+scene.add(ceilingPointLight);
 
 // ベッド（写実的なモデル）
 loader.load(
