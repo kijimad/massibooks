@@ -20,16 +20,16 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-// OrbitControls（カメラ操作）
+// OrbitControls
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 
 // ライティング
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); // 0.5 → 0.8
 scene.add(ambientLight);
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2); // 0.8 → 1.2
 directionalLight.position.set(5, 10, 5);
 directionalLight.castShadow = true;
 directionalLight.shadow.camera.left = -10;
@@ -94,7 +94,7 @@ rightWall.rotation.y = -Math.PI / 2;
 rightWall.receiveShadow = true;
 scene.add(rightWall);
 
-// スケール参考用の家具配置（GLTFモデル使用）
+// スケール参考用の家具配置
 const loader = new GLTFLoader();
 
 // ベッド（シングルサイズ: 2m×0.9m）
@@ -130,8 +130,8 @@ loader.load('models/desk.glb', (gltf) => {
 // 椅子（デスクに合わせて配置）
 loader.load('models/chair.glb', (gltf) => {
     const chair = gltf.scene;
-    chair.position.set(2.2, 0, 0.2); // 右下（+X, +Z）にスライド
-    chair.rotation.y = Math.PI; // デスクの方向を向くように180度回転
+    chair.position.set(2.2, 0, 0.2); 
+    chair.rotation.y = Math.PI; 
     chair.scale.set(2, 2, 2);
     chair.traverse((child) => {
         if (child.isMesh) {
@@ -169,6 +169,385 @@ loader.load('models/human.glb', (gltf) => {
     });
     scene.add(human);
 });
+
+// ========================================
+// 本棚の実装
+// ========================================
+
+// 本棚のフレーム作成
+function createBookshelf(width, height, depth, position) {
+    const bookshelfGroup = new THREE.Group();
+
+    // 本棚の背板
+    const backPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(width, height, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+    );
+    backPanel.position.z = -depth / 2;
+    backPanel.receiveShadow = true;
+    bookshelfGroup.add(backPanel);
+
+    // 左の側板
+    const leftSide = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, height, depth),
+        new THREE.MeshStandardMaterial({ color: 0x654321 })
+    );
+    leftSide.position.x = -width / 2;
+    leftSide.castShadow = true;
+    bookshelfGroup.add(leftSide);
+
+    // 右の側板
+    const rightSide = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, height, depth),
+        new THREE.MeshStandardMaterial({ color: 0x654321 })
+    );
+    rightSide.position.x = width / 2;
+    rightSide.castShadow = true;
+    bookshelfGroup.add(rightSide);
+
+    // 棚板（6段）
+    const shelfCount = 6;
+    for (let i = 0; i <= shelfCount; i++) {
+        const shelf = new THREE.Mesh(
+            new THREE.BoxGeometry(width, 0.03, depth),
+            new THREE.MeshStandardMaterial({ color: 0x654321 })
+        );
+        shelf.position.y = -height / 2 + (i * height / shelfCount);
+        shelf.receiveShadow = true;
+        bookshelfGroup.add(shelf);
+    }
+
+    bookshelfGroup.position.copy(position);
+    return bookshelfGroup;
+}
+
+// 本棚を奥の壁に配置
+const bookshelf = createBookshelf(
+    5.8,  // 幅: 壁幅6mからマージン
+    2.3,  // 高さ: 壁高2.4mからマージン
+    0.3,  // 奥行き
+    new THREE.Vector3(0, 1.15, -2.85) // 奥の壁の手前に配置
+);
+scene.add(bookshelf);
+
+// InstancedMeshで本を配置（1000冊）
+const BOOK_COUNT = 1000;
+
+// 本のジオメトリタイプ作成（より本らしい形状）
+function createBookGeometry(type) {
+    if (type === 'hardcover') {
+        // ハードカバー: しっかりとした箱型 + 背表紙の凹み
+        const geometry = new THREE.BoxGeometry(1, 1, 1);
+        const positions = geometry.attributes.position;
+
+        // 背表紙側（X軸マイナス側）を少し凹ませる
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i);
+            const z = positions.getZ(i);
+            if (x < -0.3) { // 背表紙側
+                positions.setZ(i, z * 0.95); // 奥行きを5%縮小
+            }
+        }
+        geometry.attributes.position.needsUpdate = true;
+        geometry.computeVertexNormals();
+        return geometry;
+
+    } else if (type === 'technical') {
+        // 技術書: しっかりした角ばった形状
+        const geometry = new THREE.BoxGeometry(1, 1, 1);
+        return geometry;
+
+    } else if (type === 'softcover') {
+        // ソフトカバー: 少し丸みのある形状
+        const geometry = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+        const positions = geometry.attributes.position;
+
+        // 上下の角を少し丸める（柔らかい印象）
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i);
+            const y = positions.getY(i);
+            const z = positions.getZ(i);
+
+            // 角を少し内側に
+            if (Math.abs(y) > 0.4 && Math.abs(z) > 0.4) {
+                positions.setZ(i, z * 0.95);
+            }
+            if (Math.abs(x) > 0.4 && Math.abs(y) > 0.4) {
+                positions.setY(i, y * 0.98);
+            }
+        }
+        geometry.attributes.position.needsUpdate = true;
+        geometry.computeVertexNormals();
+        return geometry;
+
+    } else {
+        // 文庫本: 標準的な箱型
+        return new THREE.BoxGeometry(1, 1, 1);
+    }
+}
+
+// テクスチャローダー
+const textureLoader = new THREE.TextureLoader();
+
+// 本のタイプ別マテリアル
+const hardcoverMaterial = new THREE.MeshStandardMaterial({
+    roughness: 0.7,
+    metalness: 0.1
+});
+
+const technicalMaterial = new THREE.MeshStandardMaterial({
+    roughness: 0.85,
+    metalness: 0
+});
+
+const softcoverMaterial = new THREE.MeshStandardMaterial({
+    roughness: 0.9,
+    metalness: 0
+});
+
+const pocketMaterial = new THREE.MeshStandardMaterial({
+    roughness: 0.95,
+    metalness: 0
+});
+
+// カラーテクスチャ読み込み（全マテリアルに適用）
+const materials = [hardcoverMaterial, technicalMaterial, softcoverMaterial, pocketMaterial];
+textureLoader.load(
+    'textures/book_color.jpg',
+    (texture) => {
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        materials.forEach(mat => {
+            mat.map = texture;
+            mat.needsUpdate = true;
+        });
+        console.log('✓ book_color.jpg を読み込みました');
+    },
+    undefined,
+    (error) => {
+        console.log('テクスチャなし - 色のみで表示');
+    }
+);
+
+// ノーマルマップ読み込み（質感向上）
+textureLoader.load(
+    'textures/book_normal.jpg',
+    (texture) => {
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        materials.forEach(mat => {
+            mat.normalMap = texture;
+            mat.normalScale.set(0.5, 0.5);
+            mat.needsUpdate = true;
+        });
+        console.log('✓ book_normal.jpg を読み込みました');
+    },
+    undefined,
+    (error) => {
+        console.log('ノーマルマップなし');
+    }
+);
+
+// ラフネスマップ読み込み（光沢のバリエーション）
+textureLoader.load(
+    'textures/book_roughness.jpg',
+    (texture) => {
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        materials.forEach(mat => {
+            mat.roughnessMap = texture;
+            mat.needsUpdate = true;
+        });
+        console.log('✓ book_roughness.jpg を読み込みました');
+    },
+    undefined,
+    (error) => {
+        console.log('ラフネスマップなし');
+    }
+);
+
+// 本のタイプ別にInstancedMesh作成
+const hardcoverGeometry = createBookGeometry('hardcover');
+const technicalGeometry = createBookGeometry('technical');
+const softcoverGeometry = createBookGeometry('softcover');
+const pocketGeometry = createBookGeometry('pocket');
+
+const hardcoverBooks = new THREE.InstancedMesh(hardcoverGeometry, hardcoverMaterial, BOOK_COUNT);
+hardcoverBooks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BOOK_COUNT * 3), 3);
+hardcoverBooks.castShadow = true;
+hardcoverBooks.receiveShadow = true;
+
+const technicalBooks = new THREE.InstancedMesh(technicalGeometry, technicalMaterial, BOOK_COUNT);
+technicalBooks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BOOK_COUNT * 3), 3);
+technicalBooks.castShadow = true;
+technicalBooks.receiveShadow = true;
+
+const softcoverBooks = new THREE.InstancedMesh(softcoverGeometry, softcoverMaterial, BOOK_COUNT);
+softcoverBooks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BOOK_COUNT * 3), 3);
+softcoverBooks.castShadow = true;
+softcoverBooks.receiveShadow = true;
+
+const pocketBooks = new THREE.InstancedMesh(pocketGeometry, pocketMaterial, BOOK_COUNT);
+pocketBooks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BOOK_COUNT * 3), 3);
+pocketBooks.castShadow = true;
+pocketBooks.receiveShadow = true;
+
+// 本棚の配置パラメータ
+const shelfWidth = 5.8;
+const shelfHeight = 2.3;
+const shelfDepth = 0.3;
+const shelfPosition = new THREE.Vector3(0, 1.15, -2.85);
+
+const shelfLevels = 6; // 6段
+const booksPerShelf = Math.floor(BOOK_COUNT / shelfLevels); // 各段に配置する本の数
+
+const dummy = new THREE.Object3D();
+const color = new THREE.Color();
+
+// 本の色のバリエーション（明るめに調整）
+const bookColors = [
+    0xcd5c5c, 0xf08080, 0xff6347, // 赤系（明るめ）
+    0x90ee90, 0x98fb98, 0x8fbc8f, // 緑系（明るめ）
+    0x87ceeb, 0x6495ed, 0x4682b4, // 青系（明るめ）
+    0xdda0dd, 0xee82ee, 0xba55d3, // 紫系（明るめ）
+    0xffa07a, 0xf4a460, 0xdaa520, // オレンジ系（明るめ）
+    0xd2b48c, 0xbc8f8f, 0xcd853f, // 茶系（明るめ）
+    0xa9a9a9, 0xb0c4de, 0x9999cc  // グレー系（明るめ）
+];
+
+// 本タイプごとのカウンター
+let hardcoverIndex = 0;
+let technicalIndex = 0;
+let softcoverIndex = 0;
+let pocketIndex = 0;
+let totalBooks = 0;
+
+// 各段ごとに本を配置
+for (let shelf = 0; shelf < shelfLevels; shelf++) {
+    const booksThisShelf = shelf === shelfLevels - 1
+        ? BOOK_COUNT - totalBooks // 最後の段は残り全部
+        : booksPerShelf;
+
+    // 棚板の位置を計算
+    const shelfY = -shelfHeight / 2 + (shelf * shelfHeight / shelfLevels);
+
+    let currentX = -shelfWidth / 2 + 0.05; // 左端から開始
+
+    for (let i = 0; i < booksThisShelf && totalBooks < BOOK_COUNT; i++) {
+        // 本のタイプをランダムに決定
+        const rand = Math.random();
+        let bookType, targetMesh, targetIndex;
+
+        if (rand < 0.3) {
+            // 30% ハードカバー
+            bookType = 'hardcover';
+            targetMesh = hardcoverBooks;
+            targetIndex = hardcoverIndex++;
+        } else if (rand < 0.7) {
+            // 40% 技術書
+            bookType = 'technical';
+            targetMesh = technicalBooks;
+            targetIndex = technicalIndex++;
+        } else if (rand < 0.85) {
+            // 15% ソフトカバー
+            bookType = 'softcover';
+            targetMesh = softcoverBooks;
+            targetIndex = softcoverIndex++;
+        } else {
+            // 15% 文庫本
+            bookType = 'pocket';
+            targetMesh = pocketBooks;
+            targetIndex = pocketIndex++;
+        }
+
+        // 本のサイズ（タイプ別）
+        let bookThickness, bookHeight, bookDepth;
+
+        if (bookType === 'hardcover') {
+            // ハードカバー: しっかりした大きめの本
+            bookThickness = 0.025 + Math.random() * 0.020; // 2.5cm～4.5cm
+            bookHeight = 0.240 + Math.random() * 0.040; // 24cm～28cm
+            bookDepth = 0.170 + Math.random() * 0.030; // 17cm～20cm
+        } else if (bookType === 'technical') {
+            // 技術書サイズ（232mm × 185mm）
+            bookThickness = 0.020 + Math.random() * 0.015; // 2cm～3.5cm
+            bookHeight = 0.232; // 23.2cm
+            bookDepth = 0.185; // 18.5cm
+        } else if (bookType === 'softcover') {
+            // ソフトカバー: 中型
+            bookThickness = 0.015 + Math.random() * 0.015; // 1.5cm～3cm
+            bookHeight = 0.210 + Math.random() * 0.030; // 21cm～24cm
+            bookDepth = 0.148; // 14.8cm（A6判）
+        } else {
+            // 文庫本サイズ
+            bookThickness = 0.012 + Math.random() * 0.018; // 1.2cm～3cm
+            bookHeight = 0.148; // 14.8cm（文庫本）
+            bookDepth = 0.105; // 10.5cm
+        }
+
+        // 本の位置（棚板の上に密集配置）
+        const x = currentX + bookThickness / 2;
+        const y = shelfY + 0.015 + bookHeight / 2; // 棚板の少し上
+        const z = -shelfDepth / 2 + bookDepth / 2 + 0.02; // 棚の奥側
+
+        dummy.position.set(
+            shelfPosition.x + x,
+            shelfPosition.y + y,
+            shelfPosition.z + z
+        );
+        dummy.scale.set(bookThickness, bookHeight, bookDepth);
+        dummy.updateMatrix();
+        targetMesh.setMatrixAt(targetIndex, dummy.matrix);
+
+        // ランダムな色を設定
+        const randomColor = bookColors[Math.floor(Math.random() * bookColors.length)];
+        color.setHex(randomColor);
+        targetMesh.setColorAt(targetIndex, color);
+
+        currentX += bookThickness; // 次の本の位置
+        totalBooks++;
+
+        // 棚の幅を超えたら次の段へ
+        if (currentX > shelfWidth / 2 - 0.05) break;
+    }
+}
+
+// 各タイプの未使用インスタンスを非表示
+function hideUnusedInstances(mesh, usedCount) {
+    for (let i = usedCount; i < BOOK_COUNT; i++) {
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+}
+
+hideUnusedInstances(hardcoverBooks, hardcoverIndex);
+hideUnusedInstances(technicalBooks, technicalIndex);
+hideUnusedInstances(softcoverBooks, softcoverIndex);
+hideUnusedInstances(pocketBooks, pocketIndex);
+
+hardcoverBooks.instanceMatrix.needsUpdate = true;
+hardcoverBooks.instanceColor.needsUpdate = true;
+technicalBooks.instanceMatrix.needsUpdate = true;
+technicalBooks.instanceColor.needsUpdate = true;
+softcoverBooks.instanceMatrix.needsUpdate = true;
+softcoverBooks.instanceColor.needsUpdate = true;
+pocketBooks.instanceMatrix.needsUpdate = true;
+pocketBooks.instanceColor.needsUpdate = true;
+
+// 実際に配置された本の数を表示
+console.log(`📚 配置された本の数: ${totalBooks}冊 / ${BOOK_COUNT}冊`);
+console.log(`  - ハードカバー: ${hardcoverIndex}冊`);
+console.log(`  - 技術書: ${technicalIndex}冊`);
+console.log(`  - ソフトカバー: ${softcoverIndex}冊`);
+console.log(`  - 文庫本: ${pocketIndex}冊`);
+
+scene.add(hardcoverBooks);
+scene.add(technicalBooks);
+scene.add(softcoverBooks);
+scene.add(pocketBooks);
 
 // ウィンドウリサイズ対応
 window.addEventListener('resize', () => {
