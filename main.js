@@ -97,11 +97,12 @@ scene.add(rightWall);
 // スケール参考用の家具配置（GLTFモデル使用）
 const loader = new GLTFLoader();
 
-// ベッド（2m×1m）
+// ベッド（シングルサイズ: 2m×0.9m）
+// 壁の位置: 左X=-3, 奥Z=-3
 loader.load('models/bed.glb', (gltf) => {
     const bed = gltf.scene;
-    bed.position.set(-2, 0, -2);
-    bed.scale.set(1, 1, 1);
+    bed.position.set(-1.2, 0, -1.2); // 壁から1.5m以上離す
+    bed.scale.set(2, 2, 1.3); // 幅を縮小してシングルベッドサイズに
     bed.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -111,11 +112,12 @@ loader.load('models/bed.glb', (gltf) => {
     scene.add(bed);
 });
 
-// デスク（0.8m×0.6m）
+// デスク（横120cm = 1.2m）
+// 壁の位置: 右X=+3
 loader.load('models/desk.glb', (gltf) => {
     const desk = gltf.scene;
-    desk.position.set(2, 0, 1);
-    desk.scale.set(1, 1, 1);
+    desk.position.set(1.0, 0, 0); // 壁から2m離す（安全マージン）
+    desk.scale.set(2.5, 2, 2); // 横幅を120cmに調整
     desk.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -125,11 +127,12 @@ loader.load('models/desk.glb', (gltf) => {
     scene.add(desk);
 });
 
-// 椅子（0.4m×0.4m）
+// 椅子（デスクに合わせて配置）
 loader.load('models/chair.glb', (gltf) => {
     const chair = gltf.scene;
-    chair.position.set(2, 0, 1.7);
-    chair.scale.set(1, 1, 1);
+    chair.position.set(2.2, 0, 0.2); // 右下（+X, +Z）にスライド
+    chair.rotation.y = Math.PI; // デスクの方向を向くように180度回転
+    chair.scale.set(2, 2, 2);
     chair.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -139,11 +142,11 @@ loader.load('models/chair.glb', (gltf) => {
     scene.add(chair);
 });
 
-// ドア（2m×0.8m）
+// ドア（目標サイズ: 2m×0.8m）
 loader.load('models/door.glb', (gltf) => {
     const door = gltf.scene;
     door.position.set(1, 0, ROOM_DEPTH / 2 - 0.05);
-    door.scale.set(1, 1, 1);
+    door.scale.set(2, 2, 2); // Kenneyモデルは小さいので2倍に拡大
     door.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -153,11 +156,11 @@ loader.load('models/door.glb', (gltf) => {
     scene.add(door);
 });
 
-// 人間のシルエット（身長1.7m）
+// 人間のシルエット（目標サイズ: 身長1.7m）
 loader.load('models/human.glb', (gltf) => {
     const human = gltf.scene;
     human.position.set(0, 0, 2);
-    human.scale.set(1, 1, 1);
+    human.scale.set(0.85, 0.85, 0.85); // CesiumManは約2m なので0.85倍で1.7mに
     human.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
