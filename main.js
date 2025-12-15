@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // シーン、カメラ、レンダラーの初期化
 const scene = new THREE.Scene();
@@ -340,6 +341,7 @@ textureLoader.load('textures/Wood026_1K-JPG_Roughness.jpg', (texture) => {
 
 // スケール参考用の家具配置
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
 
 // 天井ライト（シンプルな円盤型）
 const ceilingLightGroup = new THREE.Group();
