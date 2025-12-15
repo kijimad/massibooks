@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Massibooks Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #333;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">Loading graph data...</div>
+    <div id="canvas-container"></div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        // JSONからノード数を取得してTARGET_BOOKSに設定
+        async function loadGraphData() {
+            try {
+                const response = await fetch('https://kijimad.github.io/roam/js/graph.json');
+                const data = await response.json();
+
+                // ノード数を取得
+                const nodeCount = data.nodes ? data.nodes.length : 5000;
+
+                // グローバル変数として設定
+                window.TARGET_BOOKS = nodeCount;
+
+                console.log(`📊 Graph nodes: ${nodeCount}`);
+                console.log(`📚 Setting TARGET_BOOKS to: ${nodeCount}`);
+
+                // ローディング表示を削除
+                document.getElementById('loading').remove();
+
+                // main.jsを動的に読み込み
+                const script = document.createElement('script');
+                script.type = 'module';
+                script.src = 'main.js';
+                document.body.appendChild(script);
+
+            } catch (error) {
+                console.error('Failed to load graph data:', error);
+                // エラー時はデフォルト値を使用
+                window.TARGET_BOOKS = 5000;
+                document.getElementById('loading').textContent = 'Failed to load graph data. Using default (5000 books)';
+
+                // 2秒後にmain.jsを読み込み
+                setTimeout(() => {
+                    document.getElementById('loading').remove();
+                    const script = document.createElement('script');
+                    script.type = 'module';
+                    script.src = 'main.js';
+                    document.body.appendChild(script);
+                }, 2000);
+            }
+        }
+
+        // ページ読み込み時に実行
+        loadGraphData();
+    </script>
+</body>
+</html>

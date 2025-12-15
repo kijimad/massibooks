@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Massibooks</title>
+    <title>Massibooks Viewer</title>
     <style>
         * {
             margin: 0;
@@ -18,9 +18,20 @@
             width: 100vw;
             height: 100vh;
         }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #333;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
     </style>
 </head>
 <body>
+    <div id="info"></div>
     <div id="canvas-container"></div>
 
     <script type="importmap">
@@ -31,6 +42,47 @@
         }
     }
     </script>
-    <script type="module" src="main.js"></script>
+
+    <script type="module">
+        // URLパラメータから冊数を取得
+        const urlParams = new URLSearchParams(window.location.search);
+        const booksParam = urlParams.get('books') || urlParams.get('count') || urlParams.get('n');
+
+        let targetBooks = 5000; // デフォルト値
+
+        if (booksParam) {
+            const parsed = parseInt(booksParam, 10);
+            if (!isNaN(parsed) && parsed > 0 && parsed <= 15000) {
+                targetBooks = parsed;
+            } else {
+                console.warn(`Invalid books parameter: ${booksParam}. Using default: 5000`);
+            }
+        }
+
+        // グローバル変数として設定
+        window.TARGET_BOOKS = targetBooks;
+
+        console.log(`📚 Setting TARGET_BOOKS to: ${targetBooks}`);
+
+        // 情報表示
+        const info = document.getElementById('info');
+        info.innerHTML = `
+            <strong>Massibooks Viewer</strong><br>
+            Books: ${targetBooks.toLocaleString()}<br>
+            <small>URL: ?books=${targetBooks}</small>
+        `;
+
+        // 5秒後に情報を非表示
+        setTimeout(() => {
+            info.style.opacity = '0';
+            info.style.transition = 'opacity 1s';
+        }, 5000);
+
+        // main.jsを動的に読み込み
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.src = 'main.js';
+        document.body.appendChild(script);
+    </script>
 </body>
 </html>
